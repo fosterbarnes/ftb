@@ -20,8 +20,6 @@ $repoName = 'ftb'
 $appURL = "https://github.com/$appPublisher/$repoName"
 $ghRepo = "$appPublisher/$repoName"
 $buttonURL = 'https://raw.githubusercontent.com/fosterbarnes/res/main/btn'
-# agentPush.ps1 publishes the GitHub release after every push (user decision 2026-10-27).
-$agentPushRelease = $true
 # Private word list for version tags (copied from oc, gitignored).
 $yapWords = "$repoRoot\.res\yapBot.json"
 # Commit subject labels in decision order; AGENTS.md (buildNotes.txt section) defines each.
@@ -146,17 +144,17 @@ function requireVersionTag {
     $contents
 }
 
-# AGENTS.md Revision: a push with code changes needs bumpVersion.ps1. Docs and notes alone do not.
-# Returns the changed or untracked code paths when the version still matches HEAD, else nothing.
+# AGENTS.md Version: a push that changes shipped files needs bumpVersion.ps1; scripts and docs do not.
+# Returns the changed or untracked shipped paths when the version still matches HEAD, else nothing.
 # A HEAD without .version/version (the first commit) needs no bump.
-function getUnbumpedCodeChanges {
+function getUnbumpedShippedChanges {
     $headVersion = (& git -C $repoRoot show HEAD:.version/version 2>$null | Out-String).Trim()
     if ($LASTEXITCODE -or $headVersion -ne (requireVersion)) { return @() }
     $changed = @(& git -C $repoRoot diff --name-only HEAD)
     if ($LASTEXITCODE) { throw "git diff failed (exit $LASTEXITCODE)." }
     $changed += @(& git -C $repoRoot ls-files -o --exclude-standard)
     if ($LASTEXITCODE) { throw "git ls-files failed (exit $LASTEXITCODE)." }
-    @($changed | Where-Object { $_ -notmatch '(\.md$|^\.version/)' })
+    @($changed | Where-Object { $_ -match '^(source/|romfs/|meta/|Makefile$|buildtools/|\.gitmodules$)' -and $_ -notmatch '\.md$' })
 }
 
 # buildNotes.txt is local, so git cannot tell a new message from the last push's: it is new when
