@@ -4,7 +4,8 @@
 # devkitPro's tex3ds.
 # Safe to rerun: icon recolors are idempotent.
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot\scriptHelper.ps1"
+. "$PSScriptRoot\helpers\scriptHelper.ps1"
+. "$PSScriptRoot\helpers\buildHelper.ps1"
 Set-Location -LiteralPath $repoRoot
 $romfs = "$repoRoot\romfs"
 $meta = "$repoRoot\meta"
@@ -158,4 +159,4 @@ $lines = foreach ($entry in $TEXT_COLORS.GetEnumerator()) {
     '{0}=FF{1}{2}{3}' -f $entry.Key, $hex.Substring(4, 2), $hex.Substring(2, 2), $hex.Substring(0, 2)
 }
 [IO.File]::WriteAllText("$romfs\textcolor.cfg", ($lines -join "`n") + "`n")
-closeOut 0
+closeOut -Seconds 0

@@ -16,8 +16,8 @@ EXTRA_OUTPUT_FILES := servefiles
 # C++ is only the ftpd port (source/ftpd). Upstream builds it as C++20 release with IPv4 only.
 BUILD_FLAGS_CXX := -std=gnu++20 -DNDEBUG -DNO_IPV6
 
-# .version/version (bump with .scripts/bumpVersion.ps1).
-VERSION_PARTS := $(subst ., ,$(firstword $(file < .version/version)))
+# The version (change it with scripts/bump.ps1).
+VERSION_PARTS := $(subst ., ,$(firstword $(file < VERSION)))
 
 # C warnings on top of make_base's -Wall; the C sources build with none of them.
 BUILD_FLAGS_CC := -Wextra -Wno-unused-parameter -Wno-sign-compare -Wformat=2 -Wimplicit-fallthrough
@@ -27,7 +27,7 @@ VERSION_MINOR := $(word 2, $(VERSION_PARTS))
 VERSION_MICRO := $(word 3, $(VERSION_PARTS))
 
 # makerom's -major/-minor/-micro pack 6/6/4 bits, capping patch at 15. The CIA gets the raw u16
-# X*10000 + Y*100 + Z instead (1.3.5 = 10305); bumpVersion.ps1 keeps minor and patch under 100.
+# X*10000 + Y*100 + Z instead (1.3.5 = 10305); scripts/config.ps1 keeps minor and patch under 100.
 # Needs makerom 0.18.4: 0.19.0 zeroes bits 4-9 (AGENTS.md); build.ps1 checks the built CIA.
 TITLE_VERSION := $(shell echo $$(( $(VERSION_MAJOR) * 10000 + $(VERSION_MINOR) * 100 + $(VERSION_MICRO) )))
 
@@ -42,7 +42,7 @@ UNIQUE_ID := 0xF8F7B
 ICON_FLAGS := --flags visible,ratingrequired,recordusage,extendedbanner --cero 153 --esrb 153 --usk 153 --pegigen 153 --pegiptr 153 --pegibbfc 153 --cob 153 --grb 153 --cgsrr 153
 
 BANNER_AUDIO := meta/audio_3ds.wav
-# 3D model from .scripts/genBanner.py; genTheme still writes the flat meta/banner_3ds.png card.
+# 3D model from scripts/genBanner.py; genTheme still writes the flat meta/banner_3ds.png card.
 BANNER_IMAGE := meta/banner_3ds.cgfx
 ICON := meta/icon_3ds.png
 LOGO := meta/logo_3ds.bcma.lz

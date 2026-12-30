@@ -7,7 +7,7 @@
 *.bat eol=crlf
 *.cmd eol=crlf
 *.sh eol=lf
-.version/* eol=lf
+VERSION eol=lf
 romfs/*.cfg eol=lf
 
 *.png binary
