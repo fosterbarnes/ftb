@@ -10,9 +10,6 @@ __pycache__/
 *.md
 3d Stuff/*
 
-# The next commit message and release notes, an unfinished release and private build routing
+# The next commit message and release notes. Kept on this PC only
 /commit.md
 /release.md
-/scripts/releaseState.json
-/scripts/releaseState.json.tmp
-/scripts/remoteHelper.ps1

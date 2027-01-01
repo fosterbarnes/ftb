@@ -1,3 +1,14 @@
+# Everything the scripts need to know about this app. It runs on a 3DS. Windows is only where it gets built.
+$projectName = 'FTB'
+$repoName = 'ftb'
+$appPublisher = 'fosterbarnes'
+$projectType = 'Published'
+$architectures = @('3ds')
+# The updater in the app looks for exactly these names.
+$downloads = @{ '3ds' = 'FTB.cia', 'FTB.3dsx', 'FTB.3ds', 'FTB.zip' }
+
+# --- How the app is compiled
+
 # devkitPro lives inside MSYS2. Its login shell sets DEVKITPRO, DEVKITARM and the tool PATH.
 $msysRoot = 'C:/msys64'
 $tex3ds = "$msysRoot/opt/devkitpro/tools/bin/tex3ds.exe"
@@ -5,23 +16,19 @@ $tex3ds = "$msysRoot/opt/devkitpro/tools/bin/tex3ds.exe"
 # Runs a bash command in an MSYS2 login shell at the repo root.
 function invokeMsys {
     param([Parameter(Mandatory)][string]$Command, [Parameter(Mandatory)][string]$Name)
-    if (-not (Test-Path -LiteralPath "$msysRoot/usr/bin/env.exe")) { throw "MSYS2 not found at $msysRoot." }
+    if (!(Test-Path -LiteralPath "$msysRoot/usr/bin/env.exe")) { throw "MSYS2 not found at $msysRoot." }
     runNativeCommand "$msysRoot/usr/bin/env.exe" @('MSYSTEM=MSYS', 'CHERE_INVOKING=1', '/usr/bin/bash', '-lc', $Command) $Name
 }
 
-function assertProjectTools {
-    param($architectures)
-    # The Makefile finds the compiler through DEVKITARM, so it is checked by path, not PATH.
+# Builds everything into output/. Never with make -j: buildtools/make_base does not order screen.c
+# after its generated shader header. makerom's "will not be encrypted" warning is normal, because homebrew never
+# has Nintendo's key.
+function buildApp([switch]$Clean) {
+    # The console stores the version as X*10000 + Y*100 + Z.
+    if ($appVersion -notmatch '^[0-5]\.\d{1,2}\.\d{1,2}$') { throw "A 3DS can't store version $appVersion. The highest is 5.99.99, so run bump.ps1 minor or major." }
     invokeMsys ('missing=; for t in make picasso 3dsxtool xxd zip makerom bannertool; do command -v $t >/dev/null || missing="$missing $t"; done; ' +
         '[ -x "$DEVKITARM/bin/arm-none-eabi-gcc" ] || missing="$missing arm-none-eabi-gcc"; ' +
         '[ -z "$missing" ] || { echo "Missing build tools:$missing" >&2; exit 127; }') 'Build tool check'
-}
-
-# Builds everything into output/. Never with make -j: buildtools/make_base does not order screen.c after its
-# generated shader header. makerom's "will not be encrypted" warning is normal, because homebrew never has
-# Nintendo's key.
-function buildApp {
-    param([switch]$Clean)
     if ($Clean) { invokeMsys 'make clean' 'make clean' | Out-Host }
     $log = @(invokeMsys "set -o pipefail; make 2>&1 | { grep -v '^\[NCCH WARNING\] NCCH AES Key could not be loaded' || true; }" 'make')
     $log | Out-Host
@@ -30,12 +37,24 @@ function buildApp {
     if ($warnings) { throw "The build has $($warnings.Count) compiler warnings. FTB builds with none." }
 }
 
+# Releases never reuse files from an older build.
+function buildReleaseApp($Architecture, $Folder) {
+    buildApp -Clean
+    New-Item -ItemType Directory -Path $Folder -Force | Out-Null
+    foreach ($file in '3ds-arm/FTB.cia', '3ds-arm/3ds/FTB/FTB.3dsx', '3ds-arm/FTB.3ds', 'FTB.zip') {
+        Copy-Item -LiteralPath "$repoRoot/output/$file" -Destination $Folder
+    }
+}
+
+# What check.ps1 does. There are no automated tests: the app itself needs a console.
+function checkApp { buildApp -Clean }
+
 # Throws unless the CIA's ticket and TMD title versions equal the packed VERSION. makerom
 # 0.19.0 drops the minor bits of -ver (Project_CTR #169): v0.0.16 shipped as title version 0 and
 # the 3DS refused it as a downgrade.
 function assertCiaTitleVersion {
     param([Parameter(Mandatory)][string]$LiteralPath)
-    [int[]]$parts = $versionContents.Split('.')
+    [int[]]$parts = $appVersion.Split('.')
     $expected = $parts[0] * 10000 + $parts[1] * 100 + $parts[2]
     $bytes = [IO.File]::ReadAllBytes($LiteralPath)
     # Header u32s at 0/8/12: header, cert chain and ticket sizes; sections follow 64-byte aligned.
@@ -55,49 +74,4 @@ function assertCiaTitleVersion {
         throw "$LiteralPath has title version ticket $ticketVersion / TMD $tmdVersion, expected $expected " +
             "for $($parts -join '.'). Use makerom 0.18.4; 0.19.0 drops the minor bits (Project_CTR #169)."
     }
-}
-
-function localArchitectures($Selected) {
-    foreach ($id in $Selected) {
-        if ($id.StartsWith("$(getHostPlatform)-")) { $id.Split('-')[1] }
-    }
-}
-
-# A private helper may run the same scripts on another OS. It must throw on failure.
-function invokeRemoteTargets($Selected, $Action, $Destination) {
-    $remote = @($Selected | Where-Object { !$_.StartsWith("$(getHostPlatform)-") })
-    if (!$remote.Count) { return }
-    $helper = "$scriptsDir/remoteHelper.ps1"
-    if (!(Test-Path -LiteralPath $helper -PathType Leaf)) {
-        throw "No builder for $($remote -join ' '). Run on the target OS or supply scripts/remoteHelper.ps1."
-    }
-    $options = @{}
-    if ($Destination) { $options.Destination = $Destination }
-    & $helper -Action $Action -Targets $remote @options | Out-Host
-    if (!$?) { throw "Private builder failed during $Action." }
-}
-
-function getInnoSetup {
-    $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue)?.Source ?? "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
-    if (-not (Test-Path -LiteralPath $iscc)) { throw 'Inno Setup 6 was not found. Get it from https://jrsoftware.org/isdl.php' }
-    $iscc
-}
-
-function assertBuildTools {
-    param([string[]]$Selected = $configuredTargets, [switch]$Packaging)
-    invokeRemoteTargets $Selected ($Packaging ? 'planPack' : 'plan')
-    $architectures = @(localArchitectures $Selected)
-    if (!$architectures.Count) { return }
-    if ($IsMacOS) { Get-Command lipo,codesign -ErrorAction Stop | Out-Null }
-    if ($Packaging) {
-        if ($IsWindows) {
-            if ('installer' -in $packages.Windows) { getInnoSetup | Out-Null }
-        }
-        elseif ($IsMacOS) {
-            if ('zip' -in $packages.macOS) { Get-Command ditto -ErrorAction Stop | Out-Null }
-            if ('dmg' -in $packages.macOS) { Get-Command hdiutil -ErrorAction Stop | Out-Null }
-        }
-        else { Get-Command tar -ErrorAction Stop | Out-Null }
-    }
-    assertProjectTools $architectures
 }

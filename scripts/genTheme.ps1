@@ -4,8 +4,7 @@
 # devkitPro's tex3ds.
 # Safe to rerun: icon recolors are idempotent.
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot\helpers\scriptHelper.ps1"
-. "$PSScriptRoot\helpers\buildHelper.ps1"
+. "$PSScriptRoot\core\scriptHelper.ps1"
 Set-Location -LiteralPath $repoRoot
 $romfs = "$repoRoot\romfs"
 $meta = "$repoRoot\meta"
